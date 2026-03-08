@@ -11,6 +11,8 @@ in
       default = true;
     };
 
+    pcrSigningKeyFixture = lib.mkEnableOption "PCR signing key fixtures baked into the image";
+
     persistentRoot = lib.mkEnableOption "a persistent root filesystem";
   };
 
