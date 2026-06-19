@@ -7,6 +7,7 @@
 }:
 let
   cfg = config.boot.lanzaboote;
+  combinedPolicy = (config.systemd.pcrlock.enable or false) && !cfg.measuredBoot.enable;
   espMountPoint = config.boot.loader.efi.efiSysMountPoint;
 
   loaderSettingsFormat = pkgs.formats.keyValue {
@@ -70,7 +71,7 @@ let
     # systemd.pcrlock(5): 640 for the boot loader PE (PCR 4) and 650 for
     # each boot entry's thin stub (PCR 4 + PCR 11).  These sit in the
     # standard range covered by the vendor make-policy --location=770.
-    + lib.optionalString config.systemd.pcrlock.enable ''
+    + lib.optionalString combinedPolicy ''
       boot_loader_pcrlock_dir="/var/lib/pcrlock.d/640-boot-loader.pcrlock.d"
       boot_entry_pcrlock_dir="/var/lib/pcrlock.d/650-boot-entry.pcrlock.d"
       global_sysext_pcrlock_dir="/var/lib/pcrlock.d/655-global-sysext.pcrlock.d"
@@ -410,8 +411,19 @@ in
     enable = lib.mkEnableOption "Lanzaboote, a secure boot tool for NixOS";
 
     configurationLimit = lib.mkOption {
-      default = config.boot.loader.systemd-boot.configurationLimit;
-      defaultText = "config.boot.loader.systemd-boot.configurationLimit";
+      default =
+        if
+          config.boot.loader.systemd-boot.configurationLimit == null
+          && combinedPolicy
+        then
+          5
+        else
+          config.boot.loader.systemd-boot.configurationLimit;
+      defaultText = lib.literalExpression ''
+        if config.boot.loader.systemd-boot.configurationLimit == null
+        && (config.systemd.pcrlock.enable or false) && !config.boot.lanzaboote.measuredBoot.enable then 5
+        else config.boot.loader.systemd-boot.configurationLimit
+      '';
       example = 120;
       type = lib.types.nullOr lib.types.int;
       description = ''
@@ -420,6 +432,11 @@ in
 
         `null` means no limit i.e. all generations
         that were not garbage collected yet.
+
+        Lanzaboote's Measured Boot mode allows at most four generations.
+        When the system pcrlock module supplies the policy, the default is
+        five if the systemd-boot limit is unset. Including PCR 4 in
+        {option}`pcrlockPcrs` limits that mode to three generations.
       '';
     };
 
@@ -581,10 +598,8 @@ in
       );
       default = [
         0
-        1
         2
         3
-        4
         7
         13
         15
@@ -599,6 +614,27 @@ in
         it would limit the ESP to two generations. Bind PCR 11 through the
         signed policy shard (`pcrSigning`) instead, which keeps working
         however many generations are installed.
+
+        PCR 1 is not covered by default because it is the firmware's
+        platform-configuration register, into which many firmwares measure
+        data that changes outside the pcrlock prediction: the `BootOrder`
+        and `Boot####` EFI variables, and on some systems unstable values
+        such as SMBIOS voltages or temperatures. systemd-pcrlock(8)
+        documents that such measurements mean "this form of lockdown cannot
+        be used reliably on such systems". When PCR 1 drifts the next boot
+        falls back to the passphrase, so it is left out by default; the
+        boot chain is still attested by PCR 0, PCR 7 and the signed PCR 11
+        shard. Add 1 here only on hardware whose PCR 1 is known to be
+        stable.
+
+        PCR 4 is not covered by default for a related budget reason: its
+        predicted values multiply the boot entry count by the two
+        alternative separator digests, so the eight-alternative limit caps
+        the ESP at four generations, and at three across a switch. Under
+        enforcing Secure Boot its marginal protection is small: PCR 7
+        attests the signing policy and the signed PCR 11 shard attests the
+        exact UKI. Add 4 here if you accept `configurationLimit` of at most
+        3.
       '';
     };
 
@@ -863,6 +899,37 @@ in
             Set `boot.lanzaboote.configurationLimit = 4;` to reduce the number of generations you store.
         '';
       }
+      {
+        assertion = combinedPolicy -> (configurationLimit > 0 && configurationLimit <= 8);
+        message = ''
+          The system pcrlock policy supports at most 8 generations on the ESP.
+
+            Predictions take one alternative value per generation on some
+            PCRs, and systemd-pcrlock enforces a strict limit of 8
+            alternatives per PCR.
+
+            Set `boot.lanzaboote.configurationLimit = 8;` or fewer to reduce
+            the number of generations you store.
+        '';
+      }
+      {
+        assertion =
+          (combinedPolicy && lib.elem 4 cfg.pcrlockPcrs) -> (configurationLimit <= 3);
+        message = ''
+          Covering PCR 4 with the pcrlock policy limits the ESP to 3
+          generations.
+
+            PCR 4's predicted values multiply the boot entry count by the two
+            alternative separator digests, and a switch retains the booted
+            entry's variant on top, so any `boot.lanzaboote.configurationLimit`
+            above 3 overruns systemd-pcrlock's limit of 8 alternatives per
+            PCR.
+
+            Lower the limit, or remove 4 from `boot.lanzaboote.pcrlockPcrs`
+            (the default): under Secure Boot, PCR 7 and the signed PCR 11
+            shard already attest the boot chain.
+        '';
+      }
     ];
 
     boot.bootspec = {
@@ -949,7 +1016,7 @@ in
       # assumes the GPT auto-generator mounts the ESP early, but NixOS
       # disables that generator and uses fstab mounts instead. Ensure the
       # ESP is available.
-      (lib.mkIf (cfg.measuredBoot.enable || config.systemd.pcrlock.enable) {
+      (lib.mkIf (cfg.measuredBoot.enable || combinedPolicy) {
         after = [ "local-fs.target" ];
 
         # The install hook refreshes the policy during the switch, so
@@ -964,7 +1031,7 @@ in
       # install hook does that at switch time, where such a prediction can
       # no longer match. Run the same firmware-PCR command as the install
       # hook so the two writers never rewrite each other's prediction.
-      (lib.mkIf (config.systemd.pcrlock.enable && !cfg.measuredBoot.enable) {
+      (lib.mkIf combinedPolicy {
         serviceConfig.ExecStart = [
           ""
           combinedMakePolicyCommand
@@ -1134,7 +1201,7 @@ in
 
     systemd.services.fwupd-pcrlock-unlock-firmware-code =
       lib.mkIf
-        (config.services.fwupd.enable && config.systemd.pcrlock.enable && cfg.fwupd.autoUnlockFirmwareCode)
+        (config.services.fwupd.enable && combinedPolicy && cfg.fwupd.autoUnlockFirmwareCode)
         {
           description = "Relax pcrlock firmware-code policy for fwupd-staged capsule updates";
           serviceConfig = {
@@ -1155,7 +1222,7 @@ in
 
     systemd.paths.fwupd-pcrlock-unlock-firmware-code =
       lib.mkIf
-        (config.services.fwupd.enable && config.systemd.pcrlock.enable && cfg.fwupd.autoUnlockFirmwareCode)
+        (config.services.fwupd.enable && combinedPolicy && cfg.fwupd.autoUnlockFirmwareCode)
         {
           description = "Watch for fwupd-staged capsule updates that require pcrlock firmware-code unlock";
           wantedBy = [ "multi-user.target" ];
