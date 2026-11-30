@@ -44,6 +44,7 @@ in
       virtualisation.tpm.enable = true;
 
       systemd.pcrlock.enable = true;
+      boot.lanzaboote.configurationLimit = 4;
 
       virtualisation.emptyDiskImages = [ 64 ];
 

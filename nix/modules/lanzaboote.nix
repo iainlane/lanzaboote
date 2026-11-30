@@ -411,16 +411,8 @@ in
     enable = lib.mkEnableOption "Lanzaboote, a secure boot tool for NixOS";
 
     configurationLimit = lib.mkOption {
-      default =
-        if config.boot.loader.systemd-boot.configurationLimit == null && combinedPolicy then
-          5
-        else
-          config.boot.loader.systemd-boot.configurationLimit;
-      defaultText = lib.literalExpression ''
-        if config.boot.loader.systemd-boot.configurationLimit == null
-        && (config.systemd.pcrlock.enable or false) && !config.boot.lanzaboote.measuredBoot.enable then 5
-        else config.boot.loader.systemd-boot.configurationLimit
-      '';
+      default = config.boot.loader.systemd-boot.configurationLimit;
+      defaultText = "config.boot.loader.systemd-boot.configurationLimit";
       example = 120;
       type = lib.types.nullOr lib.types.int;
       description = ''
@@ -429,11 +421,6 @@ in
 
         `null` means no limit i.e. all generations
         that were not garbage collected yet.
-
-        Lanzaboote's Measured Boot mode allows at most four generations.
-        When the system pcrlock module supplies the policy, the default is
-        five if the systemd-boot limit is unset. Including PCR 4 in
-        {option}`pcrlockPcrs` limits that mode to three generations.
       '';
     };
 
