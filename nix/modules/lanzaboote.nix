@@ -530,17 +530,6 @@ in
       };
     };
 
-    logLevel = lib.mkOption {
-      type = lib.types.enum [
-        "info"
-        "debug"
-      ];
-      default = "info";
-      description = ''
-        Log level of lzbt.
-      '';
-    };
-
     protectedSystem = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = "/run/booted-system";
