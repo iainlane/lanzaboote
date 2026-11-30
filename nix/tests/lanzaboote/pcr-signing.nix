@@ -13,8 +13,6 @@ in
 
     virtualisation.tpm.enable = true;
 
-    boot.initrd.systemd.enable = true;
-
     environment.systemPackages = [
       pkgs.bintools-unwrapped
     ];

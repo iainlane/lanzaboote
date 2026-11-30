@@ -26,7 +26,6 @@ in
       # Merge stub-delivered system extensions inside the initrd, and log
       # the result to the kernel ring buffer where the test can assert on
       # it after the boot has completed.
-      boot.initrd.systemd.enable = true;
       boot.initrd.availableKernelModules = [
         "squashfs"
         "loop"

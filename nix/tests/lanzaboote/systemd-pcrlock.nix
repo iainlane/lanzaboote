@@ -9,7 +9,6 @@
       imports = [ ./common/lanzaboote.nix ];
 
       virtualisation.tpm.enable = true;
-      boot.initrd.systemd.enable = true;
       systemd.tpm2.enable = true;
     };
 

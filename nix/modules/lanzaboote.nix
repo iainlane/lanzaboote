@@ -412,10 +412,7 @@ in
 
     configurationLimit = lib.mkOption {
       default =
-        if
-          config.boot.loader.systemd-boot.configurationLimit == null
-          && combinedPolicy
-        then
+        if config.boot.loader.systemd-boot.configurationLimit == null && combinedPolicy then
           5
         else
           config.boot.loader.systemd-boot.configurationLimit;
@@ -913,8 +910,7 @@ in
         '';
       }
       {
-        assertion =
-          (combinedPolicy && lib.elem 4 cfg.pcrlockPcrs) -> (configurationLimit <= 3);
+        assertion = (combinedPolicy && lib.elem 4 cfg.pcrlockPcrs) -> (configurationLimit <= 3);
         message = ''
           Covering PCR 4 with the pcrlock policy limits the ESP to 3
           generations.
@@ -1179,29 +1175,26 @@ in
     # satisfied when the phases are actually measured.
     systemd.tpm2.pcrphases.enable = lib.mkIf cfg.pcrSigning.enable (lib.mkDefault true);
     boot.initrd.systemd.tpm2.pcrphases.enable = lib.mkIf (
-      cfg.pcrSigning.enable && config.boot.initrd.systemd.enable
+      cfg.pcrSigning.enable && config.boot.initrd.enable
     ) (lib.mkDefault true);
 
     # Copy PCR signature and public key from the initrd's /.extra/ (populated by
     # the stub's CPIO delivery) to /run/systemd/ where systemd-cryptenroll and
     # other tools expect them.  The 'C' type copies if the source exists and is
     # a no-op otherwise, so this is safe even when the stub doesn't embed pcrsig.
-    boot.initrd.systemd.tmpfiles.settings."20-lanzaboote-stub" =
-      lib.mkIf config.boot.initrd.systemd.enable
-        {
-          "/run/systemd/tpm2-pcr-signature.json".C = {
-            argument = "/.extra/tpm2-pcr-signature.json";
-            mode = "0444";
-          };
-          "/run/systemd/tpm2-pcr-public-key.pem".C = {
-            argument = "/.extra/tpm2-pcr-public-key.pem";
-            mode = "0444";
-          };
-        };
+    boot.initrd.systemd.tmpfiles.settings."20-systemd-stub" = lib.mkIf config.boot.initrd.enable {
+      "/run/systemd/tpm2-pcr-signature.json".C = {
+        argument = "/.extra/tpm2-pcr-signature.json";
+        mode = "0444";
+      };
+      "/run/systemd/tpm2-pcr-public-key.pem".C = {
+        argument = "/.extra/tpm2-pcr-public-key.pem";
+        mode = "0444";
+      };
+    };
 
     systemd.services.fwupd-pcrlock-unlock-firmware-code =
-      lib.mkIf
-        (config.services.fwupd.enable && combinedPolicy && cfg.fwupd.autoUnlockFirmwareCode)
+      lib.mkIf (config.services.fwupd.enable && combinedPolicy && cfg.fwupd.autoUnlockFirmwareCode)
         {
           description = "Relax pcrlock firmware-code policy for fwupd-staged capsule updates";
           serviceConfig = {
@@ -1221,8 +1214,7 @@ in
         };
 
     systemd.paths.fwupd-pcrlock-unlock-firmware-code =
-      lib.mkIf
-        (config.services.fwupd.enable && combinedPolicy && cfg.fwupd.autoUnlockFirmwareCode)
+      lib.mkIf (config.services.fwupd.enable && combinedPolicy && cfg.fwupd.autoUnlockFirmwareCode)
         {
           description = "Watch for fwupd-staged capsule updates that require pcrlock firmware-code unlock";
           wantedBy = [ "multi-user.target" ];

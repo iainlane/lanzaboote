@@ -19,8 +19,6 @@
       # by the initrd on the second boot.
       virtualisation.emptyDiskImages = [ 512 ];
 
-      boot.initrd.systemd.enable = true;
-
       environment.systemPackages = [
         pkgs.cryptsetup
       ];

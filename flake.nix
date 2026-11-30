@@ -49,6 +49,9 @@
         in
         import ./. {
           inherit system pkgs rust-overlay;
+          sources = (import ./sources.nix) // {
+            inherit nixpkgs-measured-boot;
+          };
           crane = crane.mkLib pkgs;
         }
       );

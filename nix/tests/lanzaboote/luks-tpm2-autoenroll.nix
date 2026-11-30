@@ -36,8 +36,6 @@ in
 
       virtualisation.tpm.enable = true;
 
-      boot.initrd.systemd.enable = true;
-
       systemd.pcrlock.enable = true;
 
       virtualisation.emptyDiskImages = [ 64 ];

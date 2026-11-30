@@ -14,7 +14,6 @@
 
       # systemd initrd enables boot.initrd.systemd.tpm2.enable by default,
       # which provides pcrphase-initrd, pcrextend, and tpm2-tss store paths.
-      boot.initrd.systemd.enable = true;
 
       systemd.pcrlock.enable = true;
       boot.lanzaboote.pcrlockPcrs = [

@@ -24,7 +24,6 @@ in
 
     # Log the stub-delivered companion files from inside the initrd, where
     # /.extra/ is visible, so the test can assert on the delivery.
-    boot.initrd.systemd.enable = true;
     boot.initrd.systemd.services.lanzaboote-test-list-extra = {
       wantedBy = [ "initrd.target" ];
       before = [ "initrd.target" ];
