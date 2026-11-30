@@ -192,7 +192,7 @@ let
       # update can run at any point. The boot-time make-policy service is
       # overridden to run the same command, so the two writers never
       # rewrite each other's prediction.
-      ${combinedMakePolicyCommand}
+      ${combinedInstallPolicyCommand}
 
       trap - ERR
       rm -rf "$pcrlock_backup"
@@ -232,6 +232,65 @@ let
     ]
     ++ lib.map (pcr: "--pcr=${toString pcr}") cfg.pcrlockPcrs
   );
+
+  updateSeparatorPolicy = pkgs.writeShellScript "lanzaboote-update-separator-policy" ''
+    set -euo pipefail
+
+    if [[ ! -s "$1" ]]; then
+      echo "error: the TPM event log is required to prepare for the OS separator." >&2
+      exit 1
+    fi
+
+    components="$(mktemp -d)"
+    trap 'rm -rf -- "$components"' EXIT
+    variants="$components/750-os-separator.pcrlock.d"
+    install -D -m 0644 \
+      ${config.systemd.package}/lib/pcrlock.d/750-os-separator.pcrlock \
+      "$variants/measured.pcrlock"
+    printf '{"records":[]}\n' > "$variants/legacy.pcrlock"
+
+    # --components replaces the default search paths. Keep the running
+    # generation's files so pcrlock can recognise its boot measurements.
+    ${combinedMakePolicyCommand} --strict=yes \
+      --components="$components" \
+      --components=/etc/pcrlock.d \
+      --components=/run/pcrlock.d \
+      --components=/var/lib/pcrlock.d \
+      --components=/usr/local/lib/pcrlock.d \
+      --components=/usr/lib/pcrlock.d
+  '';
+
+  combinedInstallPolicyCommand =
+    if
+      (config.boot.initrd.systemd.tpm2.pcrosseparator.enable or false)
+      &&
+        lib.intersectLists cfg.pcrlockPcrs [
+          0
+          1
+          2
+          3
+          4
+          5
+          6
+          7
+          9
+          12
+          13
+          14
+        ] != [ ]
+    then
+      ''
+        event_log=/run/log/systemd/tpm2-measure.log
+        if [[ -s /var/lib/systemd/pcrlock.json ]] &&
+          ! grep -Fq '"os-separator"' "$event_log"; then
+          echo "Preparing the TPM policy for the initrd OS separator..."
+          ${updateSeparatorPolicy} "$event_log"
+        else
+          ${combinedMakePolicyCommand}
+        fi
+      ''
+    else
+      combinedMakePolicyCommand;
 
   makePolicyCommand = lib.escapeShellArgs (
     [
