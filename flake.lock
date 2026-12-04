@@ -49,16 +49,16 @@
     },
     "nixpkgs-measured-boot": {
       "locked": {
-        "lastModified": 1781184956,
-        "narHash": "sha256-myLhcynssRWbr1sYZPOqHy9E8exzNK12eLdN1NHVVpc=",
+        "lastModified": 1796033020,
+        "narHash": "sha256-h0HkCVG2/UQaqByROjb9+fQxiK1tW21KUSyqMlNk25A=",
         "owner": "iainlane",
         "repo": "nixpkgs",
-        "rev": "8f43f520ef1010110cd3674860b2f8152c6e400a",
+        "rev": "0ab13a3828a5d6b904bfca99f4d0012f467a1ef2",
         "type": "github"
       },
       "original": {
         "owner": "iainlane",
-        "ref": "measured-boot",
+        "ref": "measured-boot-26.11",
         "repo": "nixpkgs",
         "type": "github"
       }

@@ -1,4 +1,4 @@
-{ pkgs, lib, ... }:
+{ lib, ... }:
 
 let
   luksUuid = "12345678-1234-1234-1234-123456789abc";
@@ -8,76 +8,16 @@ in
 
   globalTimeout = lib.mkForce 600;
 
-  nodes.machine =
-    { config, ... }:
-    {
-      imports = [ ./common/lanzaboote.nix ];
+  nodes.machine = {
+    imports = [ (import ./common/luks-tpm2-combined.nix { inherit luksUuid; }) ];
 
-      # A second generation whose stub differs from gen1 (the extra kernel
-      # parameter changes the .cmdline section and therefore the PE hash),
-      # used to prove that unlock survives a switch to a new boot stack.
-      specialisation.gen2.configuration = {
-        boot.kernelParams = [ "lanzaboote.test-gen2" ];
-      };
-
-      system.extraDependencies = [ config.boot.loader.external.installHook ];
-
-      lanzabooteTest = {
-        pcrSigningKeyFixture = true;
-        persistentRoot = true;
-      };
-
-      # The install hook run inside the VM must embed the same PCR 11
-      # signatures as the image build did, or the stubs it installs at
-      # switch time could never be unsealed. The private key is linked
-      # into place at runtime because the module option cannot point into
-      # the Nix store.
-      boot.lanzaboote.pcrSigning = {
-        enable = true;
-        privateKeyFile = "/var/lib/lanzaboote-pcr-signing/pcr-private-key.pem";
-        publicKeyFile = "${../fixtures/pcr-signing/pcr-public-key.pem}";
-      };
-      systemd.tmpfiles.settings."10-pcr-signing"."/var/lib/lanzaboote-pcr-signing".L = {
-        argument = "${../fixtures/pcr-signing}";
-      };
-
-      virtualisation.tpm.enable = true;
-
-      systemd.pcrlock.enable = true;
-      boot.lanzaboote.configurationLimit = 4;
-
-      virtualisation.emptyDiskImages = [ 64 ];
-
-      boot.initrd.luks.devices.test-crypt = {
-        device = "/dev/disk/by-uuid/${luksUuid}";
-        # The volume only exists once the test has formatted it, so the
-        # device timeout bounds how long the boots before that wait for it.
-        crypttabExtraOpts = [
-          "tpm2-device=auto"
-          "headless=true"
-          "nofail"
-          "x-systemd.device-timeout=10s"
-        ];
-      };
-
-      # `nofail` keeps a failed unlock from blocking the boot (the volume
-      # does not even exist until the test formats it), but it also drops
-      # the generated Before=cryptsetup.target ordering, so the initrd can
-      # start shutting down while the unlock attempt is still inside its
-      # TPM2 policy session. The `leave-initrd` PCR 11 extend then aborts
-      # the session with TPM2_RC_PCR_CHANGED, and switch-root kills the
-      # retry. Restore the ordering alone: the initrd waits for the attempt
-      # to finish, while a failure still cannot fail the boot.
-      boot.initrd.systemd.services."systemd-cryptsetup@test\\x2dcrypt" = {
-        overrideStrategy = "asDropin";
-        before = [ "cryptsetup.target" ];
-      };
-
-      environment.systemPackages = [
-        pkgs.cryptsetup
-        pkgs.tpm2-tools
-      ];
+    # A second generation whose stub differs from gen1 (the extra kernel
+    # parameter changes the .cmdline section and therefore the PE hash),
+    # used to prove that unlock survives a switch to a new boot stack.
+    specialisation.gen2.configuration = {
+      boot.kernelParams = [ "lanzaboote.test-gen2" ];
     };
+  };
 
   testScript =
     { nodes, ... }:

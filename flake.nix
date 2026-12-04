@@ -3,7 +3,7 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nixpkgs-measured-boot.url = "github:iainlane/nixpkgs/measured-boot";
+    nixpkgs-measured-boot.url = "github:iainlane/nixpkgs/measured-boot-26.11";
 
     # Not used in the flake itself. Only used to make the source available for
     # the project.
@@ -119,6 +119,7 @@
         // builtins.removeAttrs checks.tests [
           "recurseForDerivations"
           "luks-tpm2-autoenroll"
+          "luks-tpm2-boot-counting"
           "luks-tpm2-combined"
           "pcrlock"
           "pcrlock-rollforward"
@@ -126,6 +127,7 @@
         // {
           inherit (measuredBootChecks.tests)
             luks-tpm2-autoenroll
+            luks-tpm2-boot-counting
             luks-tpm2-combined
             pcrlock
             pcrlock-rollforward
